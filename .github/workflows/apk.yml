@@ -1,1 +1,68 @@
+name: APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm test
+      - run: npm run sync
+      - name: Preparar firma propia (si existe)
+        env: { FIRMA_BASE64: "${{ secrets.FIRMA_BASE64 }}", FIRMA_CLAVE: "${{ secrets.FIRMA_CLAVE }}" }
+        run: |
+          if [ -n "$FIRMA_BASE64" ]; then
+            echo "$FIRMA_BASE64" | base64 -d > "$RUNNER_TEMP/firma.jks"
+            echo "FIRMA_ARCHIVO=$RUNNER_TEMP/firma.jks" >> "$GITHUB_ENV"
+          else echo "::warning::Sin firma propia: este APK sirve para probar, pero no se podrá actualizar sin desinstalarlo."; fi
+      - name: Compilar
+        env: { FIRMA_CLAVE: "${{ secrets.FIRMA_CLAVE }}" }
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease -Pabi=arm64-v8a --no-daemon
+      - name: Comprobar que no tenga permiso de internet
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump permissions "$APK" | tee permisos.txt
+          if grep -q "android.permission.INTERNET" permisos.txt; then echo "::error::El APK pide internet"; exit 1; fi
+          ls -lh "$APK"; cp "$APK" boletas.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: boletas-apk, path: boletas.apk }
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run sync
+        env: { PRUEBA: "1" }
+      - run: cd android && chmod +x gradlew && ./gradlew assembleRelease -Pabi=x86_64 --no-daemon
+      - name: Activar aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: ./scripts/probar-emulador.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: prueba-emulador, path: salida }
 
