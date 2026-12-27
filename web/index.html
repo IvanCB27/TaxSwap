@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Lector de boletas</title>
+<meta name="claude:search" content="Prototipo para leer boletas de venta con la cámara del teléfono: reconoce el código y el texto, ordena productos y precios, comprueba que sumen el total y guarda los gastos en el navegador. Incluye un resumen con gasto mensual, categorías, tiendas y evolución de precios. Escáner de recibos y control de gastos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1d2bd8">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#f1f0f6);--sub:light-dark(#5b5a63,#a9a8b8);--azul:light-dark(#1d2bd8,#8f9bff);--sobre:light-dark(#fff,#0d0e18);--gris:light-dark(#eeeef2,#1c1e2e);--linea:light-dark(#d3d3dc,#34364a);--mal:light-dark(#b3200e,#ff9b8a);--malf:light-dark(#fdebe7,#3a1a18);--ok:light-dark(#14662f,#86d79d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,Roboto,sans-serif;overflow-x:clip;padding-bottom:84px}
+main{max-width:680px;margin:auto;padding:20px 16px}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px}h2{font-size:20px;line-height:1.25;margin:32px 0 10px}p{margin:0 0 12px}.sub{color:var(--sub);font-size:14px}
+button,.btn{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:8px;border:1px solid var(--linea);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.pri{background:var(--azul);color:var(--sobre);border-color:var(--azul)}.txt{border:0;background:none;color:var(--azul);padding:8px 4px;min-height:44px}
+input,select,textarea{font:inherit;width:100%;min-height:46px;padding:8px 10px;border:1px solid var(--linea);border-radius:6px;background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}label{display:block;font-size:14px;color:var(--sub)}label>*{color:var(--ink);font-size:16px;margin-top:3px}
+.n{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<style>.cap{background:var(--azul);color:var(--sobre);margin:-20px -16px 0;padding:32px 20px 24px}.cap .btn,.cap button{width:100%;min-height:58px;font-size:18px;margin-top:10px;border:0}.cap label.b1{background:var(--sobre);color:var(--azul)}.cap label.b2{background:none;color:var(--sobre);border:1.5px solid currentColor}.btn span{color:inherit;font-size:18px;margin:0}.btn input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}.btn:focus-within{outline:3px solid var(--ink);outline-offset:2px}.av{height:10px;background:var(--gris);border-radius:5px;overflow:hidden}.av i{display:block;height:100%;width:0;background:var(--azul)}.nota{background:var(--malf);color:var(--mal);padding:12px 14px;border-radius:8px;margin:12px 0}</style>
+<section id="v-escanear">
+ <div class="cap"><h1>Escanea una boleta</h1><p>Encuádrala completa, sobre un fondo oscuro y con buena luz.</p>
+  <label class="btn b1"><span>Tomar foto</span><input type="file" id="camara" accept="image/*" capture="environment"></label>
+  <label class="btn b2"><span>Elegir de la galería</span><input type="file" id="galeria" accept="image/*"></label></div>
+ <div id="prog" hidden style="margin-top:20px" role="status"><p id="prog-t">Preparando</p><div class="av"><i id="prog-b"></i></div></div>
+ <div id="error" class="nota" hidden role="alert"></div>
+ <p style="margin-top:14px"><button class="txt" id="ejemplo">Probar con una boleta ficticia</button> <button class="txt" id="manual">Registrar a mano</button></p>
+ <p class="sub">La foto se procesa en tu teléfono: no se envía ni se guarda. Tampoco se guarda el DNI que viene en el código.</p>
+</section>
+
+<style>.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ver{list-style:none;padding:0;margin:12px 0}.ver li{padding:8px 0;border-bottom:1px solid var(--linea)}.ver .mal{color:var(--mal);font-weight:600}.ver .ok{color:var(--ok);font-weight:600}.dud{border:2px solid var(--mal)}.it{padding:12px 0;border-bottom:1px solid var(--linea)}.it>div{display:grid;grid-template-columns:72px 1fr 84px;gap:8px;margin-top:8px}.it .q{padding:0;color:var(--mal);font-size:14px}.tot{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:22px;font-weight:700;margin:18px 0}.tot input{width:150px;text-align:right;font-weight:700;font-size:22px}#prev canvas{width:100%;border:1px solid var(--linea);display:block}.acc{display:grid;gap:10px;margin-top:16px}pre{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere}details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--azul);font-weight:600}</style>
+<section id="v-revisar" hidden>
+ <h1 id="rev-t">Revisa la boleta</h1><ul class="ver" id="ver"></ul>
+ <label>Comercio<input id="r-comercio" autocomplete="off"></label>
+ <div class="dos" style="margin-top:12px"><label>Fecha<input id="r-fecha" type="date"></label><label>Categoría<select id="r-cat"></select></label>
+ <label>RUC<input id="r-ruc" inputmode="numeric" maxlength="11"></label><label>Serie y número<input id="r-num" placeholder="B001-123"></label>
+ <label>Tipo<select id="r-tipo"><option value="03">Boleta (03)</option><option value="01">Factura (01)</option><option value="07">Nota de crédito (07)</option><option value="08">Nota de débito (08)</option></select></label>
+ <label>Moneda<select id="r-moneda"><option value="PEN">Soles (S/)</option><option value="USD">Dólares (US$)</option></select></label></div>
+ <h2>Productos</h2><div id="its"></div><button class="txt" id="mas">Agregar producto</button>
+ <label class="tot"><span><span id="r-mon">Total S/</span></span><input id="r-total" inputmode="decimal" class="n"></label><button class="txt" id="usar" hidden>Usar la suma de los productos</button>
+ <div class="acc"><button class="pri" id="guardar">Guardar gasto</button><button id="girar">Girar la foto 90° y leer otra vez</button><button id="descartar">Descartar</button></div>
+ <details id="det"><summary>Ver la foto corregida y el texto leído</summary><div id="prev"></div><pre id="leido"></pre><button id="diag">Copiar diagnóstico</button><p class="sub">Incluye el texto leído y su posición, sin DNI ni nombre del cliente. Sirve para corregir fallos de lectura.</p></details>
+</section>
+
+<style>.fila{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;border:0;border-bottom:1px solid var(--linea);border-radius:0;padding:12px 0;font-weight:400}.fila b{display:block;overflow-wrap:anywhere}.fila .n{flex:none;font-weight:700;white-space:nowrap}.fila .neg{color:var(--ok)}</style>
+<section id="v-gastos" hidden><h1>Gastos</h1><label>Buscar por comercio o producto<input id="buscar" type="search"></label><div id="lista" style="margin-top:12px"></div>
+ <h2>Respaldo y exportación</h2><p class="sub" id="nota-datos">Los datos están solo en este navegador. Si borras sus datos, se pierden: guarda una copia.</p>
+ <div class="dos"><button id="bajar-json">Descargar JSON</button><label class="btn" style="font-size:16px"><span>Importar JSON</span><input type="file" id="imp-json" accept=".json,application/json"></label>
+ <button id="bajar-csv">Exportar CSV</button><button id="copiar">Copiar respaldo</button></div>
+ <p style="margin-top:8px"><button class="txt" id="abrir-rest">Pegar respaldo como texto</button></p>
+ <div id="rest" hidden style="margin-top:12px"><label>Pega aquí el respaldo<textarea id="rest-t" rows="4"></textarea></label><button class="pri" id="rest-ok" style="margin-top:8px">Agregar estos gastos</button></div></section>
+
+<style>.gran{font-size:52px;font-weight:700;line-height:1.05;letter-spacing:-.02em}.bar{display:grid;grid-template-columns:minmax(84px,34%) 1fr auto;gap:10px;align-items:center;padding:7px 0;font-size:15px}.bar i{display:block;height:18px;background:var(--azul);min-width:2px}.bar i.neg{background:var(--ok)}.bar span:first-child{overflow-wrap:anywhere}.meses{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:170px;margin-top:8px}.meses div{display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px}.meses i{background:var(--linea);min-height:2px;margin:4px 0}.meses .hoy i{background:var(--azul)}.kpi{display:flex;flex-wrap:wrap;gap:14px;margin:6px 0 12px;font-size:14px;color:var(--sub)}.kpi b{color:var(--ink)}</style>
+<section id="v-resumen" hidden><h1>Resumen</h1><label>Mes<select id="mes"></select></label><div id="res"></div></section>
+</main>
+<style>nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--linea);display:grid;grid-template-columns:repeat(3,1fr);z-index:5}nav button{border:0;border-radius:0;min-height:64px;color:var(--sub)}nav [aria-current]{color:var(--azul);box-shadow:inset 0 3px var(--azul)}#aviso{position:fixed;left:16px;right:16px;bottom:78px;max-width:500px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:8px;z-index:6}</style>
+<div id="aviso" role="status" hidden></div>
+<nav><button data-v="escanear">Escanear</button><button data-v="gastos">Gastos</button><button data-v="resumen">Resumen</button></nav>
+<script src="lib/tesseract.min.js"></script><script src="lib/zxing.js"></script><script src="nativo.js"></script><script src="lector.js"></script><script src="imagen.js"></script><script src="motor.js"></script>
+<script src="app.js"></script>
+<script>if (!Nativo.es && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});</script></body></html>

@@ -1,0 +1,10 @@
+{
+  "name": "Lector de boletas",
+  "short_name": "Boletas",
+  "description": "Escanea, revisa y ordena tus boletas de consumo propio en tu dispositivo.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d2bd8",
+  "lang": "es-PE"
+}
