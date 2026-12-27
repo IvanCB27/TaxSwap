@@ -1,0 +1,8 @@
+{
+  "appId": "pe.personal.boletas",
+  "appName": "Boletas",
+  "webDir": "www",
+  "android": {
+    "webContentsDebuggingEnabled": false
+  }
+}
