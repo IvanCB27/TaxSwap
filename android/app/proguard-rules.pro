@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ML Kit crea estas clases por su nombre. Al reducir el APK, R8 borraba su constructor porque no veía
+# quién lo usaba, y la app se cerraba al leer una boleta. Esta regla lo conserva.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
